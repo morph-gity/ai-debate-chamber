@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Autonomous AI Debate Chamber</title>
+<style>
+  :root {
+    --bg: #0b0d12;
+    --panel: #12151c;
+    --border: #232838;
+    --accent-a: #4da6ff;
+    --accent-b: #ff5d7a;
+    --text: #e8ecf4;
+    --text-dim: #8b93a7;
+    --gold: #f0c14b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: radial-gradient(circle at top, #151a24, var(--bg));
+    color: var(--text);
+    min-height: 100vh;
+  }
+  header {
+    text-align: center;
+    padding: 32px 16px 16px;
+  }
+  header h1 {
+    margin: 0;
+    font-size: 28px;
+    letter-spacing: 1px;
+  }
+  header p { color: var(--text-dim); margin: 4px 0 0; }
+
+  .setup {
+    max-width: 640px;
+    margin: 24px auto;
+    padding: 20px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    display: flex;
+    gap: 10px;
+  }
+  .setup input {
+    flex: 1;
+    padding: 12px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #0e1117;
+    color: var(--text);
+    font-size: 15px;
+  }
+  .setup button, .arena button {
+    padding: 12px 20px;
+    border-radius: 8px;
+    border: none;
+    background: linear-gradient(135deg, var(--accent-a), #2f6fd6);
+    color: white;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 14px;
+  }
+  .setup button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .arena {
+    max-width: 900px;
+    margin: 0 auto 40px;
+    padding: 0 16px;
+  }
+  .nodes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .node {
+    padding: 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    text-align: center;
+    transition: box-shadow 0.2s;
+  }
+  .node.active { box-shadow: 0 0 0 2px var(--glow, var(--accent-a)); }
+  .node h3 { margin: 0 0 4px; font-size: 14px; letter-spacing: 1px; }
+  #nodeA h3 { color: var(--accent-a); }
+  #nodeB h3 { color: var(--accent-b); }
+  .node .status { font-size: 12px; color: var(--text-dim); }
+
+  #transcript {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 120px;
+    margin-bottom: 20px;
+  }
+  .bubble {
+    max-width: 78%;
+    padding: 12px 16px;
+    border-radius: 12px;
+    line-height: 1.45;
+    font-size: 14.5px;
+    animation: fadeIn 0.35s ease;
+  }
+  .bubble.A { align-self: flex-start; background: rgba(77,166,255,0.12); border: 1px solid rgba(77,166,255,0.35); }
+  .bubble.B { align-self: flex-end; background: rgba(255,93,122,0.12); border: 1px solid rgba(255,93,122,0.35); }
+  .bubble .who { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; color: var(--text-dim); }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+  .controls { text-align: center; margin-bottom: 20px; }
+
+  #verdict {
+    display: none;
+    max-width: 640px;
+    margin: 30px auto;
+    padding: 24px;
+    border-radius: 14px;
+    background: var(--panel);
+    border: 1px solid var(--gold);
+    text-align: center;
+  }
+  #verdict h2 { color: var(--gold); margin-top: 0; }
+  .scores { display: flex; justify-content: center; gap: 40px; margin: 16px 0; }
+  .score-box .label { color: var(--text-dim); font-size: 12px; letter-spacing: 1px; }
+  .score-box .value { font-size: 32px; font-weight: 700; }
+  #scoreA { color: var(--accent-a); }
+  #scoreB { color: var(--accent-b); }
+  #winnerLine { font-size: 18px; margin-top: 8px; }
+
+  .error { color: var(--accent-b); text-align: center; margin-top: 10px; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>⚔ AUTONOMOUS AI DEBATE CHAMBER</h1>
+  <p>Two local LLM agents argue. A trained regression model judges.</p>
+</header>
+
+<div class="setup">
+  <input id="topicInput" type="text" placeholder="Enter a debate topic, e.g. 'Remote work should be mandatory'" />
+  <button id="initBtn" onclick="initializeNodes()">Initialize Nodes</button>
+</div>
+
+<div class="arena">
+  <div class="nodes">
+    <div class="node" id="nodeA">
+      <h3>ORACLE-A</h3>
+      <div class="status" id="statusA">Idle</div>
+    </div>
+    <div class="node" id="nodeB">
+      <h3>ORACLE-B</h3>
+      <div class="status" id="statusB">Idle</div>
+    </div>
+  </div>
+
+  <div id="transcript"></div>
+  <div class="controls" id="controls"></div>
+  <div class="error" id="errorLine"></div>
+</div>
+
+<div id="verdict">
+  <h2>⚡ ML VERDICT ⚡</h2>
+  <div class="scores">
+    <div class="score-box"><div class="label">ORACLE-A</div><div class="value" id="scoreA">-</div></div>
+    <div class="score-box"><div class="label">ORACLE-B</div><div class="value" id="scoreB">-</div></div>
+  </div>
+  <div id="winnerLine">-</div>
+</div>
+
+<script>
+const API_BASE = "http://localhost:5000";
+let sessionId = null;
+let maxTurns = 0;
+
+function setStatus(agent, text) {
+  document.getElementById("status" + agent).textContent = text;
+}
+function setActive(agent) {
+  document.getElementById("nodeA").classList.toggle("active", agent === "A");
+  document.getElementById("nodeB").classList.toggle("active", agent === "B");
+  document.getElementById("nodeA").style.setProperty("--glow", "#4da6ff");
+  document.getElementById("nodeB").style.setProperty("--glow", "#ff5d7a");
+}
+
+async function initializeNodes() {
+  const topic = document.getElementById("topicInput").value.trim();
+  const errorLine = document.getElementById("errorLine");
+  errorLine.textContent = "";
+
+  if (!topic) {
+    errorLine.textContent = "Enter a topic first.";
+    return;
+  }
+
+  document.getElementById("initBtn").disabled = true;
+  document.getElementById("transcript").innerHTML = "";
+  document.getElementById("verdict").style.display = "none";
+  setStatus("A", "Connecting..."); setStatus("B", "Connecting...");
+
+  try {
+    const res = await fetch(`${API_BASE}/api/debate/start`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ topic })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Failed to start debate.");
+
+    sessionId = data.session_id;
+    maxTurns = data.max_turns;
+    setStatus("A", "Ready"); setStatus("B", "Ready");
+    runDebateLoop();
+  } catch (err) {
+    errorLine.textContent = err.message;
+    document.getElementById("initBtn").disabled = false;
+  }
+}
+
+async function runDebateLoop() {
+  const transcriptEl = document.getElementById("transcript");
+  const errorLine = document.getElementById("errorLine");
+
+  for (let i = 0; i < maxTurns; i++) {
+    const agent = i % 2 === 0 ? "A" : "B";
+    setActive(agent);
+    setStatus(agent, "Thinking...");
+
+    try {
+      const res = await fetch(`${API_BASE}/api/debate/turn`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ session_id: sessionId })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Turn failed.");
+
+      const bubble = document.createElement("div");
+      bubble.className = `bubble ${agent}`;
+      bubble.innerHTML = `<div class="who">ORACLE-${agent}</div>${data.turn_record.text}`;
+      transcriptEl.appendChild(bubble);
+      bubble.scrollIntoView({ behavior: "smooth", block: "end" });
+
+      setStatus(agent, "Spoke");
+    } catch (err) {
+      errorLine.textContent = err.message;
+      document.getElementById("initBtn").disabled = false;
+      return;
+    }
+  }
+
+  setActive(null);
+  setStatus("A", "Debate complete"); setStatus("B", "Debate complete");
+  await runJudge();
+  document.getElementById("initBtn").disabled = false;
+}
+
+async function runJudge() {
+  const errorLine = document.getElementById("errorLine");
+  try {
+    const res = await fetch(`${API_BASE}/api/debate/judge`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ session_id: sessionId })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Judging failed.");
+
+    document.getElementById("scoreA").textContent = data.agent_a_score;
+    document.getElementById("scoreB").textContent = data.agent_b_score;
+
+    const winnerLine = document.getElementById("winnerLine");
+    if (data.winner === "TIE") {
+      winnerLine.textContent = "Result: TIE — both nodes matched in persuasiveness.";
+    } else {
+      winnerLine.textContent = `Winner: ORACLE-${data.winner} 🏆`;
+    }
+
+    document.getElementById("verdict").style.display = "block";
+    document.getElementById("verdict").scrollIntoView({ behavior: "smooth" });
+  } catch (err) {
+    errorLine.textContent = err.message;
+  }
+}
+</script>
+
+</body>
+</html>
